@@ -36,7 +36,11 @@ Hard-coded safety guards:
 * Scheme allowlist: ``http``/``https``/``ftp``/``tftp`` only.
 * SSRF / private-network skip: RFC 1918, RFC 5737, loopback, link-local,
   multicast, IMDS — never fetch from these.
-* No redirects (SSRF defense).
+* Redirects followed but RE-VALIDATED per hop: the SSRF guard (scheme
+  allowlist + private/IMDS skip-list, post-resolution) runs on every
+  ``Location`` target, capped at a few hops. An attacker controls the C2
+  response, so an unvalidated redirect would be a direct SSRF primitive
+  (e.g. ``302 -> http://169.254.169.254/`` to reach instance metadata).
 * TLS verification off (attacker C2s use self-signed certs); bytes
   treated as opaque blob, never executed.
 * 50 MB size cap, 5 s connect / 10 s read timeout.
@@ -247,6 +251,15 @@ _SKIP_IPV6 = [
     ipaddress.IPv6Network("fe80::/10"),
     ipaddress.IPv6Network("ff00::/8"),
     ipaddress.IPv6Network("2001:db8::/32"),
+    # IPv4-mapped (::ffff:0:0/96) and NAT64 (64:ff9b::/96) embed a v4 address
+    # in a v6 one, so e.g. ::ffff:127.0.0.1 / 64:ff9b::7f00:1 reach loopback or
+    # internal v4 space without matching any v4 rule above. Block the whole
+    # embedding ranges. NOTE: only reachable if the resolver ever returns v6 —
+    # _resolve() currently uses gethostbyname (v4 only), so today this only
+    # bites on a v6 literal in the URL; keep these if _resolve moves to
+    # getaddrinfo.
+    ipaddress.IPv6Network("::ffff:0:0/96"),
+    ipaddress.IPv6Network("64:ff9b::/96"),
 ]
 
 
@@ -282,7 +295,12 @@ def _resolve(host: str) -> str | None:
 
 
 def url_is_fetchable(url: str) -> bool:
-    """Strict allowlist + SSRF check. Returns False for anything we won't fetch."""
+    """Strict allowlist + SSRF check. Returns False for anything we won't fetch.
+
+    This is the pre-resolution check (scheme + literal-host skip-list); a
+    domain name still has to clear ``_fetchable_after_resolve`` once its A
+    record is known.
+    """
     try:
         parsed = urlparse(url)
     except Exception:
@@ -295,6 +313,49 @@ def url_is_fetchable(url: str) -> bool:
     if _host_is_private(host):
         return False
     return True
+
+
+def _fetchable_after_resolve(url: str) -> bool:
+    """Full SSRF check for a fetch target, resolution included.
+
+    Scheme allowlist + a resolvable host + neither the literal host nor its
+    resolved address in the skip-lists. Used for the initial URL and re-run on
+    every redirect hop. Blocking (DNS) — only call from the fetch worker thread.
+    """
+    if not url_is_fetchable(url):
+        return False
+    host = urlparse(url).hostname or ""
+    ip = _resolve(host)
+    return ip is not None and not _ip_is_private(ip)
+
+
+# Honor the docstring's "capped at a few hops".
+_MAX_REDIRECTS = 5
+
+
+class _BlockedRedirect(urllib.error.URLError):
+    """A redirect target failed the SSRF guard — abort the fetch entirely
+    (don't fall back to returning the 3xx body)."""
+
+
+class _GuardedRedirectHandler(urllib.request.HTTPRedirectHandler):
+    """Follow redirects only to targets that re-pass the SSRF guard.
+
+    urllib's stock handler follows any ``Location`` automatically. Since an
+    attacker controls the C2 response, that is a direct SSRF primitive — a
+    ``302 -> http://169.254.169.254/`` would reach cloud metadata behind the
+    guard that vetted only the original URL. We re-run the full guard
+    (allowlist + resolve + private/link-local/metadata skip-list) on every hop
+    and raise rather than follow a target that fails it.
+    """
+
+    max_redirections = _MAX_REDIRECTS
+
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        if not _fetchable_after_resolve(newurl):
+            logger.info("url_fetcher: blocking redirect to %s (guard)", newurl)
+            raise _BlockedRedirect(f"redirect to {newurl} blocked by SSRF guard")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 # ---------------------------------------------------------------------------
@@ -435,12 +496,21 @@ class Output(cowrie.core.output.Output):
         ctx.check_hostname = False
         ctx.verify_mode = ssl.CERT_NONE
 
+        # Build our own opener so redirects go through _GuardedRedirectHandler
+        # (the stock urlopen auto-follows Location with no re-validation — an
+        # SSRF hole). HTTPSHandler carries the no-verify context; HTTP and FTP
+        # handlers come from build_opener's defaults.
+        opener = urllib.request.build_opener(
+            _GuardedRedirectHandler(),
+            urllib.request.HTTPSHandler(context=ctx),
+        )
+
         req = urllib.request.Request(
             url,
             headers={"User-Agent": self.user_agent, "Accept": "*/*"},
         )
         try:
-            with urllib.request.urlopen(req, timeout=self.timeout_s, context=ctx) as r:
+            with opener.open(req, timeout=self.timeout_s) as r:
                 # Cap by accumulated bytes; servers can lie about Content-Length.
                 chunks: list[bytes] = []
                 total = 0

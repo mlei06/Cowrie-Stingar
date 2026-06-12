@@ -13,7 +13,8 @@ Enrichment-enabled build (for the central c2-engine):
 
 * Emits on the ``enrichable.cowrie`` tag family so central Fluentd can route
   these to c2-engine while stock sensors keep ``events.cowrie`` unchanged.
-* On session close, inlines each successfully-downloaded file's bytes into
+* On session close, inlines each successfully-captured file's bytes (both
+  downloads fetched from a C2 and SFTP/SCP uploads pushed by the attacker) into
   ``hp_data.files[].content_b64`` (base64), capped at ``CONTENT_INLINE_MAX``.
   The central engine has no disk access — bytes must ride the wire. It hashes,
   sniffs, and ``strings``-scans them, then strips ``content_b64`` before the
@@ -216,18 +217,21 @@ class Output(cowrie.core.output.Output):
             if meta is not None and self.sender is not None:
                 meta["end_time"] = entry["timestamp"]
                 if self.inline_bytes:
-                    self._inline_download_bytes(meta["hp_data"])
+                    self._inline_file_bytes(meta["hp_data"])
                 self.sender.emit(COWRIE_TOPIC, meta)
 
-    def _inline_download_bytes(self, hp_data: dict[str, Any]) -> None:
-        """Read each successful download off disk and inline it as base64.
+    def _inline_file_bytes(self, hp_data: dict[str, Any]) -> None:
+        """Read each successfully-captured file off disk and inline it as base64.
 
-        Best-effort: a missing/oversized/unreadable file is skipped (no
-        ``content_b64`` key), and the central engine degrades that file to a
-        hash-only sighting. Never raises into the session-close path.
+        Covers both downloads (fetched from a C2) and SFTP/SCP uploads (pushed
+        by the attacker) — Cowrie stores both in the downloads dir, and both are
+        captured payloads the engine should analyse. Best-effort: a
+        missing/oversized/unreadable file is skipped (no ``content_b64`` key),
+        and the central engine degrades that file to a hash-only sighting. Never
+        raises into the session-close path.
         """
         for f in hp_data.get("files", []):
-            if f.get("action") != "download" or f.get("status") != "successful":
+            if f.get("action") not in ("download", "upload") or f.get("status") != "successful":
                 continue
             path = f.get("outfile")
             if not path:
