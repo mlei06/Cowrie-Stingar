@@ -176,6 +176,11 @@ class Output(cowrie.core.output.Output):
                 # Attack-time DNS resolution from url_fetcher (empty for
                 # native-emulated downloaders, which don't truly connect).
                 "resolved_ip": entry.get("resolved_ip", ""),
+                # Attacker's chosen name for this instance (a masquerade IOC, e.g.
+                # an upload named "sshd"). Cowrie's file_upload/download events carry
+                # `filename` (basename); SCP also carries `destfile` (full path).
+                "filename": entry.get("filename", ""),
+                "destfile": entry.get("destfile", ""),
             }
             if url:
                 self.meta[session]["hp_data"]["urls"].append(url)

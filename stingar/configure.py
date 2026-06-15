@@ -36,6 +36,13 @@ def main():
                         help="Telnet port to use for reporting")
     parser.add_argument("--config-file",
                         help="Configuration file path for honeypot.")
+    # Payload byte-capture caps (deployment knobs; default = template value when
+    # omitted). inline_max_bytes bounds what the sensor base64-inlines per file —
+    # raise it to capture multi-MB ELF bot binaries, lower it to cut pipeline load.
+    parser.add_argument("--inline-download-bytes",
+                        help="output_stingar.inline_download_bytes (true/false).")
+    parser.add_argument("--inline-max-bytes",
+                        help="output_stingar.inline_max_bytes (bytes).")
     args = parser.parse_args()
 
     # interpolation=None: cowrie.cfg.dist contains literal % (log/date formats)
@@ -63,6 +70,13 @@ def main():
     else:
         config['output_stingar']['asn'] = ""
         # config['output_stingar']['asn'] = get_asn(args.ip_addr)
+
+    # Byte-capture caps: override the template only when supplied, so configure.py
+    # alone keeps the template defaults but the entrypoint can drive them from env.
+    if args.inline_download_bytes is not None:
+        config['output_stingar']['inline_download_bytes'] = args.inline_download_bytes
+    if args.inline_max_bytes is not None:
+        config['output_stingar']['inline_max_bytes'] = args.inline_max_bytes
 
     if args.reported_ssh_port:
         config['honeypot']['reported_ssh_port'] = args.reported_ssh_port

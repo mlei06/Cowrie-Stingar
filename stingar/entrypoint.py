@@ -44,6 +44,12 @@ def _configure() -> None:
             "--tags", _env("TAGS", ""),
             "--reported-ssh-port", _env("REPORTED_SSH_PORT", "22"),
             "--reported-telnet-port", _env("REPORTED_TELNET_PORT", "23"),
+            # Payload byte-capture caps (env-tunable; rendered on every start so a
+            # recreate can't silently revert them). Default 64 MiB captures multi-MB
+            # ELF bot binaries; lower INLINE_MAX_BYTES (e.g. 33554432 = 32 MiB) to
+            # cut fluentd/engine memory pressure.
+            "--inline-download-bytes", _env("INLINE_DOWNLOAD_BYTES", "true"),
+            "--inline-max-bytes", _env("INLINE_MAX_BYTES", "67108864"),
             # Cowrie's packaged defaults live under src/.../data/etc; cowrie
             # reads etc/cowrie.cfg as the override layer on top of them.
             "--template-file", f"{BASE}/src/cowrie/data/etc/cowrie.cfg.dist",
