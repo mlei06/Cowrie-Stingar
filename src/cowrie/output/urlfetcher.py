@@ -16,7 +16,7 @@ already handle this when the parser dispatches successfully. This plugin
 fills the gap for wrapper-hidden URLs and for tools Cowrie doesn't
 emulate (e.g. ``aria2c``, custom loaders) — the bytes still end up in
 the same downloads dir so the rest of the pipeline (the Stingar plugin,
-the central c2-engine) treats them identically.
+the central stingar-engine) treats them identically.
 
 Why in-session and not after-the-fact:
 

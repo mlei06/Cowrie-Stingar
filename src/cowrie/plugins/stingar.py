@@ -9,10 +9,10 @@ Roughly based on the hpfeeds message format. Cowrie aggregates session
 events in memory and emits one message to a local Fluent Bit / Fluentd
 forwarder when the session closes.
 
-Enrichment-enabled build (for the central c2-engine):
+Enrichment-enabled build (for the central stingar-engine):
 
 * Emits on the ``enrichable.cowrie`` tag family so central Fluentd can route
-  these to c2-engine while stock sensors keep ``events.cowrie`` unchanged.
+  these to stingar-engine while stock sensors keep ``events.cowrie`` unchanged.
 * On session close, inlines each successfully-captured file's bytes (both
   downloads fetched from a C2 and SFTP/SCP uploads pushed by the attacker) into
   ``hp_data.files[].content_b64`` (base64), capped at ``CONTENT_INLINE_MAX``.
@@ -42,7 +42,7 @@ from cowrie.core.config import CowrieConfig
 logger = logging.getLogger("cowrie.plugins.stingar")
 
 # New sensors use the enrichable tag family so central Fluentd can route only
-# these to c2-engine while stock sensors keep emitting events.cowrie unchanged.
+# these to stingar-engine while stock sensors keep emitting events.cowrie unchanged.
 COWRIE_TOPIC = "enrichable.cowrie"
 
 # Wire cap for inlined download bytes. Distinct from the engine's ES-side

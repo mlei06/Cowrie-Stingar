@@ -1,4 +1,4 @@
-# STINGAR / c2-engine sensor image.
+# STINGAR / stingar-engine sensor image.
 #
 # Upstream Cowrie (this vendored tree, with our output_stingar + url_fetcher
 # plugins in src/) built exactly as cowrie's own docker/Dockerfile does, plus:
@@ -77,7 +77,7 @@ RUN . cowrie-env/bin/activate && \
 
 FROM gcr.io/distroless/python3-debian13:latest AS runtime
 
-LABEL org.opencontainers.image.title="Cowrie SSH/Telnet Honeypot (STINGAR / c2-engine sensor)"
+LABEL org.opencontainers.image.title="Cowrie SSH/Telnet Honeypot (STINGAR / stingar-engine sensor)"
 LABEL org.opencontainers.image.licenses="BSD-3-Clause"
 LABEL org.opencontainers.image.base.name="gcr.io/distroless/python3-debian13"
 
