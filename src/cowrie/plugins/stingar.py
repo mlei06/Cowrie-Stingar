@@ -11,8 +11,10 @@ forwarder when the session closes.
 
 Enrichment-enabled build (for the central stingar-engine):
 
-* Emits on the ``enrichable.cowrie`` tag family so central Fluentd can route
-  these to stingar-engine while stock sensors keep ``events.cowrie`` unchanged.
+* Emits on the standard ``events.cowrie`` tag family (full fluent tag
+  ``stingar.events.cowrie``); central Fluentd routes that tag through the enrich
+  pipeline (ES + the object-writer-sink). There is no separate ``enrichable``
+  tag any more — this sensor's events ARE the enrichable events.
 * On session close, inlines each successfully-captured file's bytes (both
   downloads fetched from a C2 and SFTP/SCP uploads pushed by the attacker) into
   ``hp_data.files[].content_b64`` (base64), capped at ``CONTENT_INLINE_MAX``.
@@ -41,9 +43,10 @@ from cowrie.core.config import CowrieConfig
 
 logger = logging.getLogger("cowrie.plugins.stingar")
 
-# New sensors use the enrichable tag family so central Fluentd can route only
-# these to stingar-engine while stock sensors keep emitting events.cowrie unchanged.
-COWRIE_TOPIC = "enrichable.cowrie"
+# Emit on the standard events tag (full fluent tag: stingar.events.cowrie). The
+# central Fluentd's stingar.events.* pipeline routes it to ES + the object sink;
+# we no longer emit the separate stingar.enrichable tag.
+COWRIE_TOPIC = "events.cowrie"
 
 # Wire cap for inlined download bytes. Distinct from the engine's ES-side
 # content cap (≤256 KB, scripts only): the sensor ships, the engine decides

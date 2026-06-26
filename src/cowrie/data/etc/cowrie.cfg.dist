@@ -1245,8 +1245,9 @@ API_KEY = xxxxx
 # ============================================================================
 
 # Stingar output plugin (Fluent forward -> local fluentbit -> central fluentd).
-# This enrichment build emits on the `enrichable.cowrie` tag family and inlines
-# downloaded bytes so the central stingar-engine can hash/sniff/analyse them.
+# This enrichment build emits on the `events.cowrie` tag family (full fluent tag
+# `stingar.events.cowrie`) and inlines downloaded bytes so the central
+# stingar-engine can hash/sniff/analyse them.
 [output_stingar]
 enabled = true
 # Sensor identity (normally injected from stingar-hp.env at deploy time).
