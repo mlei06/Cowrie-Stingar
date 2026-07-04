@@ -1,7 +1,8 @@
 # STINGAR / stingar-engine sensor image.
 #
-# Upstream Cowrie (this vendored tree, with our output_stingar + url_fetcher
-# plugins in src/) built exactly as cowrie's own docker/Dockerfile does, plus:
+# Upstream Cowrie (this vendored tree, with our output_stingar plugin — session
+# emitter + in-session URL fetcher — in src/) built exactly as cowrie's own
+# docker/Dockerfile does, plus:
 #   * fluent-logger + cymruwhois (added to requirements-output.txt)
 #   * our stingar/ overlay (configure.py, checkin.py, entrypoint.py) — the
 #     config-render + heartbeat + start chain, ported to pure Python so it runs

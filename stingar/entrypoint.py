@@ -7,7 +7,7 @@ Replaces the stock 4warned bash entrypoint — the upstream Cowrie runtime is
 distroless (no shell). On start it:
 
   1. renders etc/cowrie.cfg from etc/cowrie.cfg.dist using the stingar-hp.env
-     vars (configure.py), so [output_stingar]/[output_url_fetcher] are filled in
+     vars (configure.py), so [output_stingar] is filled in
   2. sends one "sensor" check-in heartbeat (checkin.py) — best-effort, so a
      transient Fluent Bit outage never blocks the honeypot from starting
   3. exec's Cowrie (twistd) as PID 1's child

@@ -1265,13 +1265,13 @@ app = stingar
 # Files larger than inline_max_bytes ship hash-only (engine degrades gracefully).
 inline_download_bytes = true
 inline_max_bytes = 5242880
-
-# In-session URL fetcher: fetches attacker-referenced URLs at attack time from
-# Cowrie's own network identity, covering wrapper-hidden URLs and non-emulated
-# loaders. Records the attack-time resolved IP for central geolocation.
-[output_urlfetcher]
-enabled = true
-download_path = ${honeypot:download_path}
-timeout_s = 10
-max_bytes = 52428800
-user_agent = Wget/1.21.2
+# In-session URL fetcher (folded into this plugin): fetches attacker-referenced
+# URLs at attack time from Cowrie's own network identity, covering wrapper-hidden
+# URLs and non-emulated loaders. Records the attack-time resolved IP for central
+# geolocation. Set fetch_urls = false to disable the fetcher without disabling
+# the session emitter above.
+fetch_urls = true
+fetch_download_path = ${honeypot:download_path}
+fetch_timeout_s = 10
+fetch_max_bytes = 52428800
+fetch_user_agent = Wget/1.21.2
