@@ -1,0 +1,74 @@
+# Build and push the cowrie-stingar sensor image to Docker Hub.
+#
+# - push to main / workflow_dispatch: build + push :latest, :v2.3-stingar (the
+#   tag the STINGAR deploy templates pin), and :<git-sha> (immutable).
+# - push of a git tag (e.g. v2.4-stingar): also push that tag name.
+# - pull_request: build only, no push (a fast correctness check).
+#
+# Required GitHub repo secrets:
+#   DOCKERHUB_USERNAME
+#   DOCKERHUB_TOKEN      # Docker Hub access token with read/write on the repo
+name: Docker publish
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: docker-publish-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  IMAGE: michaeldockerlei/cowrie-stingar
+  # The stable tag the STINGAR deploy templates (deploy/templates/cowrie-stingar)
+  # pin — pushing it here is what makes a change actually reach deployed sensors.
+  STABLE_TAG: v2.3-stingar
+  PLATFORM: linux/amd64
+  # Push on main pushes, tag pushes, and manual dispatch — never on PRs.
+  PUSH_IMAGES: ${{ github.event_name != 'pull_request' }}
+
+jobs:
+  build:
+    name: cowrie-stingar
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        if: env.PUSH_IMAGES == 'true'
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Compute image tags
+        id: meta
+        run: |
+          TAGS="${IMAGE}:${GITHUB_SHA}"
+          if [ "$GITHUB_REF" = "refs/heads/main" ] || [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then
+            TAGS="${TAGS},${IMAGE}:latest,${IMAGE}:${STABLE_TAG}"
+          fi
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            TAGS="${TAGS},${IMAGE}:${GITHUB_REF_NAME}"
+          fi
+          echo "tags=${TAGS}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: ./Dockerfile.stingar
+          build-args: |
+            COWRIE_VERSION=2.6.0+stingar
+          platforms: ${{ env.PLATFORM }}
+          push: ${{ env.PUSH_IMAGES == 'true' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          cache-from: type=gha,scope=cowrie-stingar
+          cache-to: type=gha,mode=max,scope=cowrie-stingar
